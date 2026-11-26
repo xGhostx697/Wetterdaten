@@ -33,7 +33,7 @@
       <div class="zahl" id="aktHum">-- %</div>
     </div>
   </div>
-  <button id="btnMessen" onclick="liveMessungAnfordern()">Jetzt live messen</button>
+  <button id="btnMessen" onclick="liveMessungAnfordern()">Jetzt messen</button>
   <div id="status">Bereit.</div>
 </div>
 
@@ -47,15 +47,13 @@
 </table>
 
 <script>
-  // HIER DEINE FIREBASE-URL EINTRAGEN (ohne / am Ende!)
-  const FIREBASE_URL = "https://wetterdaten-dbcf2-default-rtdb.europe-west1.firebasedatabase.app/";
+  const FIREBASE_URL = "https://wetterdaten-dbcf2-default-rtdb.europe-west1.firebasedatabase.app/"; // Datenbank verknüpfung
 
   let warteAufEsp = false;
 
   async function datenLaden() {
     try {
-      // Die letzten 20 Messwerte abrufen
-      const res = await fetch(`${FIREBASE_URL}/messungen.json?orderBy="$key"&limitToLast=20`);
+      const res = await fetch(`${FIREBASE_URL}/messungen.json?orderBy="$key"&limitToLast=20`);   //20 letzte daten anzeigen
       const daten = await res.json();
 
       if (!daten) {
@@ -63,7 +61,7 @@
         return;
       }
 
-      const liste = Object.values(daten).reverse(); // Neueste zuerst
+      const liste = Object.values(daten).reverse();                                               // Neueste zuerst
       const aktuell = liste[0];
 
       document.getElementById("aktTemp").innerHTML = aktuell.temp.toFixed(1) + " &deg;C";
@@ -81,8 +79,8 @@
       }
       document.getElementById("tabelleBody").innerHTML = zeilenHtml;
 
-      // Prüfen, ob der ESP32 den Live-Befehl abgearbeitet hat
-      if (warteAufEsp) {
+      
+      if (warteAufEsp) {                                                      // Verbindung Prüfen 
         const cmdRes = await fetch(`${FIREBASE_URL}/befehl/messen.json`);
         const cmdStatus = await cmdRes.json();
         if (cmdStatus === false) {
@@ -109,9 +107,9 @@
     });
   }
 
-  // Direkt beim Öffnen laden und danach alle 3 Sekunden aktualisieren
+
   datenLaden();
-  setInterval(datenLaden, 3000);
+  setInterval(datenLaden, 4000);                                                                  //alle 4sek
 </script>
 
 </body>
