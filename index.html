@@ -1,1 +1,118 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ESP32 Wetterstation</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 720px; margin: 30px auto; padding: 0 15px; background: #f4f6f9; color: #333; }
+    .card { background: #fff; padding: 25px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.08); text-align: center; margin-bottom: 20px; }
+    .werte { display: flex; justify-content: space-around; gap: 15px; margin: 20px 0; }
+    .box { flex: 1; background: #eef4ff; padding: 15px; border-radius: 10px; }
+    .zahl { font-size: 30px; font-weight: bold; color: #0056b3; margin-top: 5px; }
+    button { padding: 14px 28px; font-size: 16px; background: #007bff; color: #fff; border: none; border-radius: 8px; cursor: pointer; }
+    button:disabled { background: #8abdf5; cursor: wait; }
+    button:hover:not(:disabled) { background: #0056b3; }
+    #status { margin-top: 12px; font-size: 14px; color: #555; min-height: 20px; }
+    table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 10px; overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.08); }
+    th, td { padding: 10px 14px; border-bottom: 1px solid #eee; text-align: left; }
+    th { background: #007bff; color: #fff; }
+  </style>
+</head>
+<body>
 
+<div class="card">
+  <h1>ESP32 Wetterstation</h1>
+  <div class="werte">
+    <div class="box">
+      <div>Temperatur</div>
+      <div class="zahl" id="aktTemp">-- &deg;C</div>
+    </div>
+    <div class="box">
+      <div>Luftfeuchtigkeit</div>
+      <div class="zahl" id="aktHum">-- %</div>
+    </div>
+  </div>
+  <button id="btnMessen" onclick="liveMessungAnfordern()">Jetzt live messen</button>
+  <div id="status">Bereit.</div>
+</div>
+
+<table>
+  <thead>
+    <tr><th>Zeitpunkt</th><th>Temperatur</th><th>Luftfeuchtigkeit</th><th>Art</th></tr>
+  </thead>
+  <tbody id="tabelleBody">
+    <tr><td colspan="4">Lade Daten...</td></tr>
+  </tbody>
+</table>
+
+<script>
+  // HIER DEINE FIREBASE-URL EINTRAGEN (ohne / am Ende!)
+  const FIREBASE_URL = "https://DEIN-PROJEKT-default-rtdb.europe-west1.firebasedatabase.app";
+
+  let warteAufEsp = false;
+
+  async function datenLaden() {
+    try {
+      // Die letzten 20 Messwerte abrufen
+      const res = await fetch(`${FIREBASE_URL}/messungen.json?orderBy="$key"&limitToLast=20`);
+      const daten = await res.json();
+
+      if (!daten) {
+        document.getElementById("tabelleBody").innerHTML = "<tr><td colspan='4'>Noch keine Messwerte vorhanden.</td></tr>";
+        return;
+      }
+
+      const liste = Object.values(daten).reverse(); // Neueste zuerst
+      const aktuell = liste[0];
+
+      document.getElementById("aktTemp").innerHTML = aktuell.temp.toFixed(1) + " &deg;C";
+      document.getElementById("aktHum").textContent = aktuell.hum.toFixed(1) + " %";
+
+      let zeilenHtml = "";
+      for (const eintrag of liste) {
+        const datum = eintrag.zeit ? new Date(eintrag.zeit).toLocaleString("de-DE") : "-";
+        zeilenHtml += `<tr>
+          <td>${datum}</td>
+          <td>${eintrag.temp.toFixed(1)} &deg;C</td>
+          <td>${eintrag.hum.toFixed(1)} %</td>
+          <td>${eintrag.typ || "Auto"}</td>
+        </tr>`;
+      }
+      document.getElementById("tabelleBody").innerHTML = zeilenHtml;
+
+      // Prüfen, ob der ESP32 den Live-Befehl abgearbeitet hat
+      if (warteAufEsp) {
+        const cmdRes = await fetch(`${FIREBASE_URL}/befehl/messen.json`);
+        const cmdStatus = await cmdRes.json();
+        if (cmdStatus === false) {
+          warteAufEsp = false;
+          document.getElementById("btnMessen").disabled = false;
+          document.getElementById("status").textContent = "Neue Live-Messung empfangen!";
+        }
+      }
+    } catch (err) {
+      document.getElementById("status").textContent = "Verbindungsfehler zur Datenbank.";
+    }
+  }
+
+  async function liveMessungAnfordern() {
+    const btn = document.getElementById("btnMessen");
+    const status = document.getElementById("status");
+    btn.disabled = true;
+    status.textContent = "Sende Befehl an ESP32 (dauert ca. 3 Sekunden)...";
+    warteAufEsp = true;
+
+    await fetch(`${FIREBASE_URL}/befehl/messen.json`, {
+      method: "PUT",
+      body: JSON.stringify(true)
+    });
+  }
+
+  // Direkt beim Öffnen laden und danach alle 3 Sekunden aktualisieren
+  datenLaden();
+  setInterval(datenLaden, 3000);
+</script>
+
+</body>
+</html>
